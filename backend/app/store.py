@@ -31,19 +31,32 @@ class Store:
         return sqlite3.connect(self.path, timeout=10)
 
     @contextmanager
-    def edit(self, module):
+    def transaction(self, *modules):
+        """在同一个 SQLite 事务里读写多个模块。
+
+        `modules` 可以包含未在示例数据里出现的内部账本（名字以 `_` 开头），
+        提交时统一写入 modules 表，任何一步抛错都会整笔回滚。
+        """
+        names = tuple(dict.fromkeys(modules))
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            records = {name: self.read(db, name) for name in names}
+            token = self.active.set((db, records))
             try:
-                yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                yield records
+                for name, rows in records.items():
+                    db.execute(
+                        "INSERT INTO modules(name, records) VALUES (?,?) "
+                        "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                        (name, json.dumps(rows, ensure_ascii=False)),
+                    )
             finally:
                 self.active.reset(token)
+
+    @contextmanager
+    def edit(self, module):
+        with self.transaction(module):
+            yield
 
     @staticmethod
     def read(db, module):
@@ -55,11 +68,18 @@ class Store:
     def module_names(self):
         return sorted(SEED_ROWS)
 
+    @staticmethod
+    def is_internal(module):
+        """内部账本（运单、回执）以 `_` 开头，不属于对外业务模块。"""
+        return module.startswith("_")
+
     def rows(self, module):
         active = self.active.get()
         if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+            db, records = active
+            if module in records:
+                return records[module]
+            return self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 
@@ -72,6 +92,8 @@ class Store:
             for key, encoded in db.execute(
                 "SELECT name, records FROM modules ORDER BY name"
             ):
+                if self.is_internal(key):
+                    continue
                 rows = json.loads(encoded)
                 modules.append(
                     dict(

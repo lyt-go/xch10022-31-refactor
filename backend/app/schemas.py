@@ -29,3 +29,24 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class WaybillPayload(BaseModel):
+    """运单确认请求：两端共用一张运单，样袋用 id 或样品编号引用。"""
+
+    side: str
+    waybill_no: str
+    action: str
+    sample_id: int | str | None = None
+    sample_label: str | None = None
+    dating_id: int | None = None
+    values: dict[str, Any] = Field(default_factory=dict)
+
+
+class WaybillResult(BaseModel):
+    ok: bool
+    message: str
+    entry: dict[str, Any] | None = None
+    receipt: dict[str, Any] | None = None
+    replayed: bool = False
+    dating: dict[str, Any] | None = None

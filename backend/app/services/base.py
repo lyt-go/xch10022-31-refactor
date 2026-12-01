@@ -45,6 +45,9 @@ class BaseModuleService:
         return store.find(self.MODULE, entry_id)
 
     def create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
+        # waybill.py 的 _create_entry 需要附着在外层事务里，这里不能重复开库。
+        if store.active.get() is not None:
+            return self._create_entry(values)
         with store.edit(self.MODULE):
             return self._create_entry(values)
 

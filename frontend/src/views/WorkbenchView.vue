@@ -15,6 +15,8 @@
       </div>
     </header>
 
+    <WaybillPanel v-if="waybillSide" :side="waybillSide" :rows="rows" />
+
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -104,9 +106,13 @@ import {
   runAction as applyAction,
 } from '@/api/backend-service'
 import type { EntryRow } from '@/data/types'
+import WaybillPanel from '@/views/WaybillPanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
+const waybillSide = meta.key === 'soil_sample_tag' ? 'soil' as const
+  : meta.key === 'dating_test' ? 'lab' as const
+  : null
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')

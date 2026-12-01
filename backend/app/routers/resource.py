@@ -8,10 +8,46 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
-from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
+from app.schemas import (
+    ActionPayload,
+    ActionResult,
+    EntryPayload,
+    PageResult,
+    WaybillPayload,
+    WaybillResult,
+)
 from app.services import service_for
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
+
+
+# 运单固定路径必须先于 /api/{module} 动态路径注册，否则 waybill 会被当成模块名。
+@router.post("/waybill", response_model=WaybillResult)
+def submit_waybill(payload: WaybillPayload) -> WaybillResult:
+    """采样口与实验室口共用的运单确认入口，整笔事务写入两侧与回执。"""
+    from app.services import waybill
+
+    return WaybillResult(**waybill.submit(payload.model_dump(exclude_none=True)))
+
+
+@router.get("/waybill/{waybill_no}/receipts", response_model=dict)
+def waybill_receipts(waybill_no: str) -> dict[str, Any]:
+    """按原运单回查既有确认回执，以及两端仍需补办确认的一方。"""
+    from app.services import waybill
+
+    result = waybill.lookup(waybill_no)
+    return result
+
+
+@router.get("/waybill/pending", response_model=dict)
+def pending_waybills(
+    side: str | None = Query(default=None, pattern="^(soil|lab)$"),
+    waybill_no: str | None = Query(default=None),
+) -> dict[str, Any]:
+    """测年接收与采样重试：按端口列出仍需补办确认的运单。"""
+    from app.services import waybill
+
+    return {"items": waybill.pending_confirmation(side=side, waybill_no=waybill_no)}
 
 
 def require_service(module: str):
@@ -96,3 +132,5 @@ def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResu
     service = require_service(module)
     entry, message = service.run_action(entry_id, payload.action.strip())
     return ActionResult(ok=entry is not None, message=message, entry=entry)
+
+

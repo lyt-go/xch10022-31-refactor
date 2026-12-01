@@ -1,6 +1,15 @@
 import { request } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
+import type {
+  ActionResult,
+  EntryRow,
+  OverviewResult,
+  PageResult,
+  PendingWaybill,
+  WaybillLookup,
+  WaybillResult,
+  WaybillSide,
+} from '@/data/types'
 
 export { moduleMeta }
 
@@ -61,6 +70,38 @@ export async function downloadEntries(
   anchor.click()
   document.body.removeChild(anchor)
   URL.revokeObjectURL(url)
+}
+
+export type WaybillRequest = {
+  side: WaybillSide
+  action: string
+  waybill_no: string
+  sample_id?: number | string
+  sample_label?: string
+  dating_id?: number
+  values?: Record<string, string>
+}
+
+export async function submitWaybill(payload: WaybillRequest): Promise<WaybillResult> {
+  const response = await request('/api/waybill', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return await response.json()
+}
+
+export async function lookupWaybill(waybillNo: string): Promise<WaybillLookup> {
+  const response = await request(`/api/waybill/${encodeURIComponent(waybillNo)}/receipts`)
+  if (!response.ok) throw new Error('确认回执读取失败')
+  return await response.json()
+}
+
+export async function listPendingWaybills(side?: WaybillSide): Promise<PendingWaybill[]> {
+  const query = side ? `?side=${side}` : ''
+  const response = await request(`/api/waybill/pending${query}`)
+  if (!response.ok) throw new Error('待办确认读取失败')
+  const payload: { items: PendingWaybill[] } = await response.json()
+  return payload.items
 }
 
 export async function loadOverview(): Promise<OverviewResult> {

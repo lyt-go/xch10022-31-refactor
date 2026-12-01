@@ -69,6 +69,21 @@ npm run dev
 | 合作团队 | `cooperation_team` | 团队档案 | 团队名称、所属机构、参与人员 |
 | 公众传播 | `public_outreach` | 传播资料 | 资料名称、传播主题、目标受众 |
 
+## 运单送检确认
+
+土样采集口与测年实验室口通过同一张运单核对双端确认，事务处理集中在
+`backend/app/services/waybill.py`：
+
+- `POST /api/waybill` — `{side, waybill_no, action, sample_id, values?}`，两端共用。
+  采样口动作：`记录收到通知`、`登记送检`、`确认送检`、`重送确认`；
+  实验室动作：`登记接收`、`确认接收`、`记录结果`。
+- `GET /api/waybill/{waybill_no}/receipts` — 按原运单回查两端状态与已出具的确认回执。
+- `GET /api/waybill/pending?side=soil|lab` — 采样重试/测年接收列出仍需补办确认的运单。
+
+一张运单只绑定一个样袋；实验室没有实际登记接收时不会签出「双端已确认」；
+运单账本、两侧模块记录与回执写在同一个 SQLite 事务里，重复请求只做幂等重放。
+单项登记、查询和动作接口的输入输出保持不变。
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。
